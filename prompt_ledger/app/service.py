@@ -52,27 +52,11 @@ class Service:
                       key=lambda v: (v['data']['number'], v['created']), reverse=True)
 
     def new_version(self, prompt_id, expected_revision, template, cases, schema, note):
-        prompt = self.prompt(prompt_id)
-        if prompt['revision'] != expected_revision:
-            raise DomainError('提示词目录版本变化，请刷新后保存；没有覆盖已有版本')
         data = prepare_version(template, cases, schema)
-        number = max(v['data']['number'] for v in self.versions(prompt_id)) + 1
-        v = self.store.create('prompt_version', prompt['title'] + ' · v' + str(number),
-                             {**data, 'prompt_id': prompt_id, 'number': number,
-                              'previous_id': prompt['data']['active_version_id'], 'note': note[:1000]})
-        self.store.update(prompt_id, expected_revision,
-                          {**prompt['data'], 'version_ids': [*prompt['data']['version_ids'], v['id']]})
-        return v
+        return self.store.new_prompt_version(prompt_id, expected_revision, data, note)
 
     def publish(self, prompt_id, version_id, revision, reason):
-        prompt = self.prompt(prompt_id)
-        v = self.version(version_id)
-        if v['data']['prompt_id'] != prompt_id:
-            raise DomainError('不能发布其他提示词的版本')
-        old = prompt['data']['active_version_id']
-        self.store.update(prompt_id, revision, {**prompt['data'], 'active_version_id': version_id})
-        return self.store.create('release', prompt['title'], {'prompt_id': prompt_id, 'from': old,
-                                 'to': version_id, 'reason': reason[:1000]})
+        return self.store.publish_prompt_version(prompt_id, version_id, revision, reason)
 
     def catalog(self, subject):
         d = subject['data']

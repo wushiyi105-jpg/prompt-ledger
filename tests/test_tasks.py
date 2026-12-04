@@ -1,6 +1,11 @@
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 
+from prompt_ledger.adapters.db import Record
 from prompt_ledger.app.model_tasks import fingerprint
 from prompt_ledger.config import Settings
 from prompt_ledger.domain.errors import Conflict, DomainError
@@ -101,6 +106,87 @@ def test_publish_and_rollback_keep_versions(workspace, prompt_version):
     assert prompt['data']['active_version_id'] == new['id']
     workspace.service.publish(prompt['id'], version['id'], prompt['revision'], 'rollback v1')
     assert workspace.store.get(prompt['id'])['data']['active_version_id'] == version['id']
+
+
+def test_concurrent_new_version_allocates_one_number(workspace, prompt_version):
+    prompt, version = prompt_version
+    barrier = threading.Barrier(2)
+
+    def make_version(note):
+        barrier.wait()
+        try:
+            return workspace.service.new_version(
+                prompt['id'], prompt['revision'], version['data']['template'],
+                version['data']['cases'], None, note,
+            )
+        except Conflict as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(make_version, ['first', 'second']))
+    successes = [item for item in results if isinstance(item, dict)]
+    failures = [item for item in results if isinstance(item, Conflict)]
+    assert len(successes) == 1
+    assert len(failures) == 1
+    versions = workspace.service.versions(prompt['id'])
+    numbers = [item['data']['number'] for item in versions]
+    assert len(versions) == 2
+    assert len(numbers) == len(set(numbers))
+
+
+def test_new_version_failure_rolls_back_prompt_revision(workspace, prompt_version):
+    prompt, version = prompt_version
+    before = workspace.store.get(prompt['id'])
+    before_versions = workspace.service.versions(prompt['id'])
+
+    def fail_version_insert(mapper, connection, target):
+        if target.kind == 'prompt_version':
+            raise RuntimeError('prompt version insert failed')
+
+    event.listen(Record, 'before_insert', fail_version_insert)
+    try:
+        with pytest.raises(RuntimeError):
+            workspace.service.new_version(
+                prompt['id'], prompt['revision'], version['data']['template'] + '\nbroken',
+                version['data']['cases'], None, 'must rollback',
+            )
+    finally:
+        event.remove(Record, 'before_insert', fail_version_insert)
+
+    after = workspace.store.get(prompt['id'])
+    assert after['revision'] == before['revision']
+    assert after['data'] == before['data']
+    assert len(workspace.service.versions(prompt['id'])) == len(before_versions)
+
+
+def test_publish_failure_rolls_back_pointer_and_release(workspace, prompt_version):
+    prompt, version = prompt_version
+    new = workspace.service.new_version(
+        prompt['id'], workspace.store.get(prompt['id'])['revision'],
+        version['data']['template'] + '\nCandidate', version['data']['cases'], None, 'candidate',
+    )
+    prompt = workspace.store.get(prompt['id'])
+    before_active = prompt['data']['active_version_id']
+    before_revision = prompt['revision']
+    before_releases = [item for item in workspace.store.list('release')
+                       if item['data'].get('prompt_id') == prompt['id']]
+
+    def fail_release_insert(mapper, connection, target):
+        if target.kind == 'release':
+            raise RuntimeError('release audit insert failed')
+
+    event.listen(Record, 'before_insert', fail_release_insert)
+    try:
+        with pytest.raises(RuntimeError):
+            workspace.service.publish(prompt['id'], new['id'], prompt['revision'], 'must rollback')
+    finally:
+        event.remove(Record, 'before_insert', fail_release_insert)
+
+    after = workspace.store.get(prompt['id'])
+    assert after['data']['active_version_id'] == before_active
+    assert after['revision'] == before_revision
+    assert len([item for item in workspace.store.list('release')
+                if item['data'].get('prompt_id') == prompt['id']]) == len(before_releases)
 
 
 def test_result_edit_keeps_refs_and_rejects_missing_keys(tmp_path):

@@ -106,6 +106,80 @@ class SqlStore:
             s.add(Revision(id=f'{key}:{revision + 1}', record_id=key, revision=revision + 1, data=data, title=title))
         return self.get(key)
 
+    def new_prompt_version(self, prompt_id, expected_revision, data, note=''):
+        """Claim the prompt revision, allocate the next number and insert in one transaction."""
+        now = time.time()
+        with self.sf.begin() as s:
+            claimed = s.execute(
+                update(Record)
+                .where(Record.id == prompt_id, Record.kind == 'prompt', Record.revision == expected_revision)
+                .values(revision=expected_revision + 1, updated=now)
+            )
+            if claimed.rowcount != 1:
+                raise Conflict('提示词目录版本变化，请刷新后保存；没有覆盖已有版本')
+            prompt = s.get(Record, prompt_id)
+            versions = s.scalars(select(Record).where(Record.kind == 'prompt_version')).all()
+            numbers = [int(v.data.get('number', 0)) for v in versions
+                       if v.data.get('prompt_id') == prompt_id]
+            number = max(numbers, default=0) + 1
+            version_id = f'prompt_version_{uuid.uuid4().hex[:14]}'
+            title = prompt.title + ' · v' + str(number)
+            payload = {
+                **data, 'prompt_id': prompt_id, 'number': number,
+                'previous_id': prompt.data.get('active_version_id', ''), 'note': note[:1000],
+            }
+            version = Record(id=version_id, kind='prompt_version', title=title[:240], data=payload,
+                             revision=1, created=now, updated=now)
+            s.add(version)
+            s.add(Revision(id=f'{version_id}:1', record_id=version_id, revision=1,
+                           data=payload, title=title[:240]))
+            prompt_data = {**prompt.data, 'version_ids': [*prompt.data.get('version_ids', []), version_id]}
+            s.execute(
+                update(Record)
+                .where(Record.id == prompt_id, Record.revision == expected_revision + 1)
+                .values(data=prompt_data, updated=now)
+            )
+            s.add(Revision(id=f'{prompt_id}:{expected_revision + 1}', record_id=prompt_id,
+                           revision=expected_revision + 1, data=prompt_data, title=prompt.title))
+        return row(version)
+
+    def publish_prompt_version(self, prompt_id, version_id, expected_revision, reason=''):
+        """Move the publish pointer and insert the release audit row atomically."""
+        now = time.time()
+        with self.sf.begin() as s:
+            prompt = s.get(Record, prompt_id)
+            version = s.get(Record, version_id)
+            if not prompt or prompt.kind != 'prompt':
+                raise DomainError('提示词不存在')
+            if not version or version.kind != 'prompt_version':
+                raise DomainError('提示词版本不存在')
+            if version.data.get('prompt_id') != prompt_id:
+                raise DomainError('不能发布其他提示词的版本')
+            if prompt.revision != expected_revision:
+                raise Conflict('提示词目录版本变化，请刷新后重试')
+            previous = prompt.data.get('active_version_id', '')
+            prompt_data = {**prompt.data, 'active_version_id': version_id}
+            changed = s.execute(
+                update(Record)
+                .where(Record.id == prompt_id, Record.revision == expected_revision)
+                .values(data=prompt_data, revision=expected_revision + 1, updated=now)
+            )
+            if changed.rowcount != 1:
+                raise Conflict('提示词目录版本变化，请刷新后重试')
+            s.add(Revision(id=f'{prompt_id}:{expected_revision + 1}', record_id=prompt_id,
+                           revision=expected_revision + 1, data=prompt_data, title=prompt.title))
+            release_id = f'release_{uuid.uuid4().hex[:14]}'
+            release_data = {
+                'prompt_id': prompt_id, 'from': previous, 'to': version_id, 'reason': reason[:1000],
+            }
+            release = Record(id=release_id, kind='release', title=prompt.title[:240], data=release_data,
+                             revision=1, created=now, updated=now)
+            s.add(release)
+            s.add(Revision(id=f'{release_id}:1', record_id=release_id, revision=1,
+                           data=release_data, title=prompt.title[:240]))
+        return row(release)
+
+
     def config(self):
         v = self.get('ai_config')
         return v['data'] if v else {}
