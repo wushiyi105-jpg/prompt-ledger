@@ -1,6 +1,6 @@
 # Build status
 
-版本 `0.1.0`。状态：从移交在制品接续，完成包内资源、启动/迁移、变量/Schema/断言、不可变版本与回滚、BYOK 四项能力、可恢复任务、成果编辑与导出、21 个行为测试、84 页四档 UI 证据和 GitHub Actions。不是整款完成或验收通过。
+版本 `0.1.0`。状态：已完成包内资源、启动/迁移、变量/Schema/断言、不可变版本与回滚、BYOK 四项能力、可恢复任务、成果编辑与导出、21 个行为测试、84 页四档 UI 证据和 GitHub Actions；远端 CI run `47311655579` 三 job 成功。不是整款完成或验收通过。
 
 ## 当前实现
 
@@ -27,7 +27,7 @@
 - 本地 seed：prompt `prompt_0f7f887bd2e541`、v2 `prompt_version_90b5112e80f74b`、v1 `prompt_version_fe545f21836c45`、manual evaluation `evaluation_1e45758b41204e`、task `task_703241819acf4e`、result `result_task_703241819acf4e`、pending confirmation `confirmation_42a1384071354d`；task done、7 次模型调用、2 条实际评测。
 - 本地真实 Uvicorn + 合成 OpenAI-compatible 服务 + Playwright 抓 21 页 × 四档 = 84 张；`artifacts/ui-flow.json` 84 条，bad 0（无 4xx、无横向溢出、无 pageerror）。
 - CI 跑 Python 3.10/3.12 的 Ruff、Alembic 空库升级/回滚/再升级、pytest，以及独立 UI job 的合成 OpenAI-compatible HTTP 服务 + 真实 Uvicorn/Playwright。
-- 远端 CI 结果待回写。
+- 远端 CI run `47311655579`（提交 `0f01889a0aa7746790ee87cc33bd2fd247db277b`）：`contracts (3.10)` 21 passed、`contracts (3.12)` 21 passed、`ui-evidence` success，抓取 84 页。
 
 ## 历史
 
