@@ -80,6 +80,10 @@ jobs:
           exit 1
       - name: Capture four-width pages
         run: PROMPT_LEDGER_BASE=http://127.0.0.1:8044 uv run --locked python scripts/capture_ui.py
+      - name: Browser end-to-end versions, publish, rollback, evaluate and download
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: PROMPT_LEDGER_BASE=http://127.0.0.1:8044 uv run --locked python scripts/e2e_ui.py
       - name: Stop helpers
         if: always()
         run: |

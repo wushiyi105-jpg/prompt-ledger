@@ -1,7 +1,12 @@
 """Deterministic OpenAI-compatible endpoint for Prompt Ledger CI evidence."""
 import json
 import os
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCK = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -22,7 +27,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         length = int(self.headers.get('Content-Length', '0'))
         payload = json.loads(self.rfile.read(length) or b'{}')
-        self.server.calls += 1
+        with LOCK:
+            self.server.calls += 1
+            entry = {'seq': self.server.calls,
+                     'headers': {k.lower(): v for k, v in self.headers.items()},
+                     'body': payload}
+            with self.server.requests_path.open('a', encoding='utf-8') as handle:
+                handle.write(json.dumps(entry, ensure_ascii=False) + '\n')
         messages = payload.get('messages', [])
         system = messages[0].get('content', '') if messages else ''
         user = messages[-1].get('content', '{}') if messages else '{}'
@@ -66,6 +77,9 @@ def main():
     port = int(os.environ.get('MOCK_MODEL_PORT', '8766'))
     server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     server.calls = 0
+    server.requests_path = Path(os.environ.get('MOCK_REQUESTS', ROOT / 'artifacts' / 'mock-requests.jsonl'))
+    server.requests_path.parent.mkdir(parents=True, exist_ok=True)
+    server.requests_path.write_text('', encoding='utf-8')
     print(f'mock model listening on http://127.0.0.1:{port}/v1', flush=True)
     server.serve_forever()
 

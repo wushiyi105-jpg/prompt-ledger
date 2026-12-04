@@ -1,8 +1,8 @@
 import json
+import os
 import shutil
 from pathlib import Path
 
-from prompt_ledger.adapters.model import MockModel
 from prompt_ledger.app.model_tasks import fingerprint
 from prompt_ledger.app.service import Service
 from prompt_ledger.config import Settings
@@ -10,7 +10,7 @@ from prompt_ledger.domain.prompts import SEED_SCHEMA, SEED_TEMPLATE, seed_cases
 from prompt_ledger.iface.shared import Workspace
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACTS = ROOT / 'artifacts'
+ARTIFACTS = Path(os.environ.get('PROMPT_LEDGER_ARTIFACTS', ROOT / 'artifacts')).resolve()
 
 
 def main():
@@ -20,7 +20,7 @@ def main():
         if path.exists():
             path.unlink()
     shutil.rmtree(ARTIFACTS / 'ui', ignore_errors=True)
-    ctx = Workspace(Settings(ARTIFACTS, ''), Service, MockModel())
+    ctx = Workspace(Settings(ARTIFACTS, ''), Service)
     ctx.store.save_config({
         'base_url': 'http://127.0.0.1:8766/v1',
         'model': 'mock-model',
