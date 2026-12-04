@@ -19,7 +19,7 @@ def test_variables_and_render_are_explicit_and_strict():
 
 def test_validate_cases_rejects_duplicates_and_bad_checks():
     with pytest.raises(DomainError, match='用例id需唯一'):
-        validate_cases([{'id': 'a'}, {'id': 'a'}], '{{ x }}')
+        validate_cases([{'id': 'a', 'variables': {'x': 1}}, {'id': 'a', 'variables': {'x': 1}}], '{{ x }}')
     with pytest.raises(DomainError, match='检查类型'):
         validate_cases([{'id': 'a', 'variables': {'x': 1}, 'checks': [{'kind': 'regex'}]}], '{{ x }}')
     with pytest.raises(DomainError, match='json_keys'):
