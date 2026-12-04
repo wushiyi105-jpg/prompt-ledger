@@ -1,0 +1,23 @@
+# Pages
+
+- `/` landing: product purpose and paths into the workbench.
+- `/app` dashboard: prompt count, version count, evaluation pass totals.
+- `/app/prompts` searchable prompt library.
+- `/app/prompts/new` create prompt from template, cases and optional schema.
+- `/app/prompts/{id}` version history, source, variables, diff, rendered cases, release history, evaluations.
+- `/app/prompts/{id}/versions/new` immutable revision editor.
+- `/app/versions/{id}/evaluate` supply existing outputs for deterministic checks.
+- `/app/evaluations` evaluation list.
+- `/app/evaluations/{id}` per-case checks and scores.
+- `/app/assistant` choose prompt version, goal and evidence scope.
+- `/app/assistant/confirm/{token}` destination, scope, case preview and explicit send confirmation.
+- `/app/tasks` model task list.
+- `/app/tasks/{id}` task state, calls, checkpoint, result, resume/cancel/reconfirm.
+- `/app/results` result list.
+- `/app/results/{id}` evidence-linked reports and editable generated section.
+- `/app/results/{id}/evidence/{evidence_id}` frozen evidence.
+- `/app/results/{id}/export` Markdown/JSON export.
+- `/app/settings/ai` BYOK endpoint, model, encrypted key, connection test.
+- `/app/settings` local data path.
+- `/app/me` local profile and export preference.
+- `/help` boundaries and operating notes.
