@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 
 from prompt_ledger.adapters.db import Record
-from prompt_ledger.app.model_tasks import fingerprint
+from prompt_ledger.app.model_tasks import export_result, fingerprint
 from prompt_ledger.config import Settings
 from prompt_ledger.domain.errors import Conflict, DomainError
 from prompt_ledger.iface.web import create_app
@@ -33,6 +33,8 @@ def test_task_runs_two_evaluations_and_four_capabilities(workspace, prompt_versi
     assert len(result['data']['evaluations']) == 2
     assert result['data']['reports']['judge']['items'][0]['refs']
     assert result['data']['evidence']
+    text = export_result(result)
+    assert text.count('- 状态：') == sum(len(report['items']) for report in result['data']['reports'].values())
     assert workspace.store.get('eval_' + task_id)['kind'] == 'evaluation'
 
 
